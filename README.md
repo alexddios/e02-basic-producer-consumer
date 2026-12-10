@@ -33,6 +33,6 @@ Necesita **JDK 25** o superior: `Main.java` usa un *main* de instancia (JEP 512)
 
 ## Documentación
 
-La documentación completa (conceptos, UML, hilos, recorrido por clases y pruebas) está en [`Documentacion/U1 - E02 - Productor-Consumidor.md`](../Documentacion/U1%20-%20E02%20-%20Productor-Consumidor.md).
+La documentación completa (conceptos, UML, hilos, recorrido por clases y pruebas) está en [`docs/U1 - E02 - Productor-Consumidor.md`](docs/U1%20-%20E02%20-%20Productor-Consumidor.md).
 
 Se puede probar en el navegador en [alexddios.github.io/proyectos/productor-consumidor](https://alexddios.github.io/proyectos/productor-consumidor).
