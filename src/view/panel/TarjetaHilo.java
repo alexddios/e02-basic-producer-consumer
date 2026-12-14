@@ -29,5 +29,7 @@ public class TarjetaHilo extends JPanel {
             sb.append(String.format("/%d",h.objetivo()));
         }
         nombreUnidades.setText(sb.toString());
+        // El LED indica el estado y el texto, el rol del hilo
+        nombreUnidades.setForeground(h.productor() ? Tema.PRODUCTOR : Tema.CONSUMIDOR);
     }
 }

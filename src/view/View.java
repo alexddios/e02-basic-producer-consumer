@@ -29,7 +29,7 @@ public class View implements IView,Runnable, ActionListener {
     @Override
     public void start() {
         jFrame = new JFrame();
-        jFrame.setTitle("View");
+        jFrame.setTitle("LAB-02 · Productor-Consumidor");
         jFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         jFrame.setLayout(new GridBagLayout());
 

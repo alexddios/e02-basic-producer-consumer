@@ -59,8 +59,11 @@ public class DetailPanel extends JPanel {
         JPanel envoltorio = new JPanel(new BorderLayout());
         envoltorio.add(panelHilos, BorderLayout.NORTH);
 
-        JScrollPane jScrollPane = new JScrollPane(envoltorio);
         c.gridy = 5;
+        add(new Leyenda(),c);
+
+        JScrollPane jScrollPane = new JScrollPane(envoltorio);
+        c.gridy = 6;
         c.fill = GridBagConstraints.BOTH;
         c.weighty =1;
         add(jScrollPane,c);

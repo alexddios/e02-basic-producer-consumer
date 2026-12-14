@@ -167,7 +167,8 @@ public class Model implements IModel {
                     p.getNombre(),
                     p.getContador(),
                     p.getObjetivo(),
-                    p.getEstadoHilo()
+                    p.getEstadoHilo(),
+                    true
             ));
         }
         for (Consumer c : consumers){
@@ -175,7 +176,8 @@ public class Model implements IModel {
                c.getNombre(),
                c.getContador(),
                c.getObjetivo(),
-               c.getEstadoHilo()
+               c.getEstadoHilo(),
+               false
             ));
         }
         return  res;
