@@ -1,6 +1,7 @@
 package view.estilo;
 
 import javax.swing.*;
+import javax.swing.plaf.nimbus.NimbusLookAndFeel;
 import java.awt.*;
 
 // Colores de la interfaz en un solo sitio (tema "laboratorio")
@@ -28,42 +29,34 @@ public final class Tema{
     public static final Color PRODUCTOR = new Color(80, 170, 255);
     public static final Color CONSUMIDOR = new Color(214, 120, 255);
 
+    // Activa Nimbus con los colores del tema. Hay que llamarlo antes de crear la vista.
     public static void aplicarTema(){
-        UIManager.put("Panel.background",FONDO);
-        UIManager.put("Label.foreground",TEXTO_SUAVE);
-        UIManager.put("Button.background",BOTON);
-        UIManager.put("Button.foreground",TEXTO);
-        UIManager.put("TextArea.background",PANEL);
-        UIManager.put("TextArea.foreground",TEXTO);
-        UIManager.put("Spinner.background",PANEL);
-        UIManager.put("Spinner.foreground",TEXTO);
-        UIManager.put("FormattedTextField.background",PANEL);
-        UIManager.put("FormattedTextField.foreground",TEXTO);
-        UIManager.put("ComboBox.background",PANEL);
-        UIManager.put("ComboBox.foreground",TEXTO);
-        UIManager.put("RadioButton.background",FONDO);
-        UIManager.put("RadioButton.foreground",TEXTO);
-        UIManager.put("CheckBox.background",FONDO);
-        UIManager.put("CheckBox.foreground",TEXTO);
+        // Colores base: Nimbus calcula el resto a partir de estos
+        UIManager.put("control",FONDO);
+        UIManager.put("nimbusBase",BOTON);
+        UIManager.put("nimbusBlueGrey",BOTON);
+        UIManager.put("nimbusLightBackground",PANEL);
+        UIManager.put("text",TEXTO);
+        UIManager.put("info",PANEL);
+        UIManager.put("nimbusBorder",BORDE);
+        UIManager.put("nimbusFocus",ACENTO);
+        UIManager.put("nimbusSelectionBackground",ACENTO);
+        UIManager.put("nimbusSelectedText",FONDO);
+        UIManager.put("nimbusDisabledText",TEXTO_SUAVE);
+
+        try {
+            UIManager.setLookAndFeel(new NimbusLookAndFeel());
+        } catch (UnsupportedLookAndFeelException e) {
+            System.out.println("No se ha podido activar Nimbus: " + e.getMessage());
+        }
+
         UIManager.put("TitledBorder.titleColor",ACENTO);
-
-        // Pulido: iconos de radio/check y flecha del desplegable
-        UIManager.put("RadioButton.select",ACENTO);
-        UIManager.put("RadioButton.shadow",TEXTO_SUAVE);
-        UIManager.put("RadioButton.darkShadow",TEXTO);
-        UIManager.put("RadioButton.light",PANEL);
-        UIManager.put("RadioButton.highlight",BORDE);
-        UIManager.put("CheckBox.select",ACENTO);
-        UIManager.put("ComboBox.buttonBackground",TEXTO_SUAVE);
-        UIManager.put("ComboBox.buttonShadow",BORDE);
-        UIManager.put("ComboBox.buttonDarkShadow",ACENTO);
-        UIManager.put("ComboBox.buttonHighlight",BORDE);
-        UIManager.put("ComboBox.selectionBackground",ACENTO);
-        UIManager.put("ComboBox.selectionForeground",FONDO);
-
-        UIManager.put("ProgressBar.background",FONDO);
-        UIManager.put("ProgressBar.selectionBackground",TEXTO_SUAVE);
-        UIManager.put("ProgressBar.selectionForeground",PANEL);
-
+        // Al iniciar se bloquean los ajustes y Nimbus pinta esos campos en gris claro:
+        // el texto tiene que ser oscuro para que se lea
+        UIManager.getLookAndFeelDefaults().put("Spinner:Panel:\"Spinner.formattedTextField\"[Disabled].textForeground",FONDO);
+        UIManager.getLookAndFeelDefaults().put("ComboBox:\"ComboBox.renderer\"[Disabled].textForeground",FONDO);
+        // Texto de la barra de progreso, sobre la parte vacía y sobre la llena
+        UIManager.put("ProgressBar.selectionBackground",TEXTO);
+        UIManager.put("ProgressBar.selectionForeground",FONDO);
     }
 }

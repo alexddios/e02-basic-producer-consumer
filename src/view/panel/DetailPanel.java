@@ -49,7 +49,7 @@ public class DetailPanel extends JPanel {
         c.weighty = 0;
         add(lblTotalConsumido,c);
 
-        panelRecursos = new JPanel();
+        panelRecursos = new JPanel(new GridLayout(0,2,8,4));
         c.gridy = 4;
         c.fill = GridBagConstraints.HORIZONTAL;
         add(panelRecursos,c);
