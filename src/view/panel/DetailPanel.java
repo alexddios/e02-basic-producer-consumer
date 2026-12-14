@@ -1,4 +1,4 @@
-package view;
+package view.panel;
 
 import config.Estado;
 import config.HiloInfo;
@@ -6,6 +6,7 @@ import config.ResourceInfo;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -17,7 +18,10 @@ public class DetailPanel extends JPanel {
     private final JLabel lblStockTotal;
     private final JLabel lblTotalProducido;
     private final JLabel lblTotalConsumido;
-    private final JTextArea areaDetalle;
+    private final JPanel panelRecursos;
+    private final List<TarjetaRecurso> tarjetasRecursos = new ArrayList<>();
+    private final JPanel panelHilos;
+    private final List<TarjetaHilo> tarjetasHilos = new ArrayList<>();
 
     public DetailPanel(){
         setBorder(BorderFactory.createTitledBorder("Panel de Detalles"));
@@ -31,23 +35,36 @@ public class DetailPanel extends JPanel {
         c.weighty = 0;
         c.anchor = GridBagConstraints.NORTHWEST;
         add(lblEstado,c);
+
         lblStockTotal = new JLabel();
         c.gridy = 1;
         add(lblStockTotal,c);
+
         lblTotalProducido = new JLabel();
         c.gridy = 2;
         add(lblTotalProducido,c);
+
         lblTotalConsumido = new JLabel();
         c.gridy = 3;
         c.weighty = 0;
         add(lblTotalConsumido,c);
-        areaDetalle = new JTextArea();
-        areaDetalle.setEditable(false);
-        JScrollPane jScrollPane = new JScrollPane(areaDetalle);
+
+        panelRecursos = new JPanel();
         c.gridy = 4;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        add(panelRecursos,c);
+
+        panelHilos = new JPanel(new GridLayout(0,1));
+        // Envoltorio: en NORTH las filas conservan su altura natural y no se estiran.
+        JPanel envoltorio = new JPanel(new BorderLayout());
+        envoltorio.add(panelHilos, BorderLayout.NORTH);
+
+        JScrollPane jScrollPane = new JScrollPane(envoltorio);
+        c.gridy = 5;
         c.fill = GridBagConstraints.BOTH;
         c.weighty =1;
-        add(jScrollPane,c);}
+        add(jScrollPane,c);
+    }
     public void actualizar(Estado estado,
                            int stockTotal,
                            int producido,
@@ -58,30 +75,36 @@ public class DetailPanel extends JPanel {
         this.lblStockTotal.setText(String.format("Total: %d",stockTotal));
         this.lblTotalProducido.setText(String.format("Producido: %d",producido));
         this.lblTotalConsumido.setText(String.format("Consumido: %d",consumido));
-        StringBuilder sb = new StringBuilder();
-        sb.append("RECURSOS\n");
-        for (ResourceInfo r: resources){
-            sb.append(String.format("""
-                    Nombre: %s
-                    Stock: %d
-                    Esperado %d
-                    """,r.nombre(),r.stock(),r.stockEsperado()));
-            if(r.descuadre()){
-                sb.append("DESCUADRE\n");
+
+        if (tarjetasRecursos.size() != resources.size()) {
+            panelRecursos.removeAll();
+            tarjetasRecursos.clear();
+            for (int i = 0; i < resources.size(); i++) {
+                TarjetaRecurso nueva = new TarjetaRecurso();
+                tarjetasRecursos.add(nueva);
+                panelRecursos.add(nueva);
             }
-            if(r.fueraDeLimites()){
-                sb.append("FUERA DE LÍMITES\n");
-            }
+            panelRecursos.revalidate();
+            panelRecursos.repaint();
         }
-        sb.append("\nHILOS\n");
-        for (HiloInfo h : hilos) {
-            sb.append(String.format("%s: %d", h.nombre(), h.unidades()));  // trozo 1, sin salto
-            if (h.objetivo() != -1) {
-                sb.append(String.format("/%d",h.objetivo()));                  // trozo 2, opcional
-            }
-            sb.append(String.format("  %s",h.estadoHilo()));                     // trozo 3
-            sb.append("\n");                                                // fin de línea
+        for (int i = 0; i < resources.size(); i++) {
+            tarjetasRecursos.get(i).actualizar(resources.get(i));
         }
-        areaDetalle.setText(sb.toString());
+
+        if (tarjetasHilos.size() != hilos.size()) {
+            panelHilos.removeAll();
+            tarjetasHilos.clear();
+            for (int i = 0; i < hilos.size(); i++) {
+                TarjetaHilo nueva = new TarjetaHilo();
+                tarjetasHilos.add(nueva);
+                panelHilos.add(nueva);
+            }
+            panelHilos.revalidate();
+            panelHilos.repaint();
+        }
+        for (int i = 0; i < hilos.size(); i++) {
+            tarjetasHilos.get(i).actualizar(hilos.get(i));
+        }
+
     }
 }

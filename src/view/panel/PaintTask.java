@@ -1,4 +1,4 @@
-package view;
+package view.panel;
 
 import config.Estado;
 import config.HiloInfo;

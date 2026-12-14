@@ -192,4 +192,12 @@ public class Resource {
     public boolean fueraDeLimites(){
         return stock < minimo || stock >maximo;
     }
+
+    public int getMinimo() {
+        return minimo;
+    }
+
+    public int getMaximo() {
+        return maximo;
+    }
 }

@@ -1,4 +1,4 @@
-package view;
+package view.panel;
 
 import config.Config;
 import config.WaitMode;
@@ -112,6 +112,12 @@ public class ControlPanel extends JPanel {
 
         sincronizacion = new JCheckBox("", true);
         addFila("Sincronización", sincronizacion);
+
+        GridBagConstraints extra = new GridBagConstraints();
+        extra.gridx = 0;
+        extra.gridy = fila;      // la siguiente fila libre
+        extra.weighty = 1;           // se queda con el espacio que sobra
+        add(new JPanel(), extra);
         actualizarCampos();
     }
 

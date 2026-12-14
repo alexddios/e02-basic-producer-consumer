@@ -9,7 +9,9 @@ public record ResourceInfo(
         int stock,
         int stockEsperado,
         boolean descuadre,
-        boolean fueraDeLimites
+        boolean fueraDeLimites,
+        int minimo,
+        int maximo
 ) {
 
 }

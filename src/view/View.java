@@ -2,6 +2,9 @@ package view;
 
 import config.Estado;
 import presenter.IPresenter;
+import view.panel.ControlPanel;
+import view.panel.DetailPanel;
+import view.panel.PaintTask;
 
 import javax.swing.*;
 import java.awt.*;

@@ -150,7 +150,9 @@ public class Model implements IModel {
                     r.getStock(),
                     r.getStockEsperado(),
                     r.hayDescuadre(),
-                    r.fueraDeLimites()
+                    r.fueraDeLimites(),
+                    r.getMinimo(),
+                    r.getMaximo()
             ));
         }
         return res;
