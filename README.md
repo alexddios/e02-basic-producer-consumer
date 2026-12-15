@@ -27,7 +27,9 @@ Necesita **JDK 25** o superior: `Main.java` usa un *main* de instancia (JEP 512)
 | Paquete | Qué contiene |
 |---|---|
 | `config` | `Config`, los enums `Estado`, `EstadoHilo` y `WaitMode`, y las «fotos» `ResourceInfo` e `HiloInfo` que viajan a la vista |
-| `model` | `Resource` (el recurso compartido), `Producer`, `Consumer`, `Watcher` (avisa cuando todos terminan) y `Model` |
+| `model` | `Model` y `Watcher` (avisa cuando todos terminan) |
+| `model.hilos` | `Producer` y `Consumer`, las tareas de los hilos |
+| `model.recurso` | `Resource` (el recurso compartido) y el patrón **Strategy** para sincronizarlo: `EstrategiaSincronizacion` con `EsperaWait`, `EsperaSleep` y `SinSync` |
 | `presenter` | `Presenter` |
 | `view` | `View` (ventana e hilo de refresco), `ControlPanel`, `DetailPanel` y `PaintTask` |
 

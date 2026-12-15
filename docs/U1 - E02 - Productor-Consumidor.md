@@ -26,7 +26,9 @@ MiProductorConsumidor/
 └── src/
     ├── Main.java      → crea modelo, vista y presenter y los conecta
     ├── config/        → Config, enums (Estado, EstadoHilo, WaitMode) y las "fotos" ResourceInfo e HiloInfo
-    ├── model/         → Resource, Producer, Consumer, Watcher, Model e IModel
+    ├── model/         → Watcher, Model e IModel
+    │   ├── hilos/     → Producer y Consumer (las tareas de los hilos)
+    │   └── recurso/   → Resource y sus estrategias de sincronización (patrón Strategy)
     ├── presenter/     → Presenter e IPresenter
     └── view/          → View, ControlPanel, DetailPanel, PaintTask e IView
 ```
@@ -116,11 +118,19 @@ classDiagram
         class Presenter
     }
     namespace model {
-        class Resource
         class Watcher
-        class Producer
         class Model
+    }
+    namespace model_hilos {
+        class Producer
         class Consumer
+    }
+    namespace model_recurso {
+        class Resource
+        class EstrategiaSincronizacion { <<interface>> }
+        class EsperaWait
+        class EsperaSleep
+        class SinSync
     }
     namespace config {
         class WaitMode { <<enum>> }
@@ -157,6 +167,11 @@ classDiagram
     ActionListener <.. ControlPanel
     IView <|.. View
     Producer --> Resource
+    Resource --> EstrategiaSincronizacion
+    EsperaWait ..|> EstrategiaSincronizacion
+    EsperaSleep ..|> EstrategiaSincronizacion
+    SinSync ..|> EstrategiaSincronizacion
+    Model ..> EstrategiaSincronizacion : la elige
     View *-- ControlPanel
     View ..|> ActionListener
     IView <-- Presenter
@@ -190,7 +205,7 @@ Producer
  → comprueba la pausa
  → sleep aleatorio (fabrica)
  → elige un recurso de su lista
- → Resource.producir() → stock + 1  (puede esperar si está lleno)
+ → Resource.producir() → estrategia.producir(recurso) → stock + 1  (puede esperar si está lleno)
 
 Consumer
  → igual, con Resource.consumir() → stock - 1
@@ -222,15 +237,17 @@ Si el stock real no coincide con el esperado, alguna operación se ha perdido. L
 
 Los contadores `producidos` y `consumidos` se modifican **siempre con el cerrojo**, incluso en modo sin sincronización. Si no, también perderían unidades y el "esperado" no serviría para comparar.
 
-### Los tres modos de `Resource`
+### Los tres modos: patrón Strategy
 
-| Sincronizado | Modo | Qué ocurre |
-| :--- | :--- | :--- |
-| Sí | `WAIT_NOTIFY` | **Correcto.** Los hilos que no pueden actuar se bloquean con `wait()` sin gastar CPU. |
-| Sí | `SLEEP` | **Correcto.** Los hilos comprueban cada 50 ms, durmiendo sin el cerrojo. |
-| No | (siempre sleep) | Aparecen **condiciones de carrera**: el stock real deja de coincidir con el esperado. |
+| Sincronizado | Modo | Estrategia | Qué ocurre |
+| :--- | :--- | :--- | :--- |
+| Sí | `WAIT_NOTIFY` | `EsperaWait` | **Correcto.** Los hilos que no pueden actuar se bloquean con `wait()` sin gastar CPU. |
+| Sí | `SLEEP` | `EsperaSleep` | **Correcto.** Los hilos comprueban cada 50 ms, durmiendo sin el cerrojo. |
+| No | (siempre sleep) | `SinSync` | Aparecen **condiciones de carrera**: el stock real deja de coincidir con el esperado. |
 
 Sin sincronización solo se puede esperar con `sleep`, porque `wait()` necesita el cerrojo.
+
+Cada modo es una clase que implementa `EstrategiaSincronizacion` (**patrón Strategy**). `Resource` no sabe cuál le ha tocado: guarda la que recibe en el constructor y le delega `producir()` y `consumir()`. La elige `Model` una sola vez por simulación según el `Config`, y la **misma instancia** se comparte entre todos los recursos, porque las estrategias no guardan estado: todo lo que necesitan está en el `Resource` que reciben.
 
 ### Estados
 
@@ -249,7 +266,8 @@ El programa se construye **de abajo hacia arriba**: primero el recurso, luego lo
 
 ```
 config:     Config → Estado, EstadoHilo, WaitMode → ResourceInfo, HiloInfo
-Modelo:     Resource → Producer → Consumer → Watcher → IModel → Model
+Modelo:     Resource → EstrategiaSincronizacion → EsperaWait, EsperaSleep, SinSync
+            → Producer → Consumer → Watcher → IModel → Model
 Presenter:  IPresenter → Presenter
 Vista:      IView → ControlPanel → DetailPanel → PaintTask → View
 Arranque:   Main
@@ -291,49 +309,18 @@ public record HiloInfo(String nombre, int unidades, int objetivo, EstadoHilo est
 
 ### `Resource`
 
-Es el **recurso compartido** y contiene **toda la lógica de sincronización**.
+Es el **recurso compartido** (paquete `model.recurso`): guarda el stock y los contadores, y su monitor es el **cerrojo** que usan todas las estrategias. Lo que **no** decide es cómo se produce y se consume: lo delega en la `EstrategiaSincronizacion` que recibe al crearse.
 
 ```java
+public Resource(int minimo, int maximo, String nombre, boolean controlStock,
+                EstrategiaSincronizacion estrategia) { ... }
+
 public void producir() throws InterruptedException {
-    if (!sincronizado) {
-        producirSinSync();
-    } else if (modoEspera == WaitMode.SLEEP) {
-        producirSleep();
-    } else {
-        producirWait();
-    }
+    estrategia.producir(this);
 }
 
-private synchronized void producirWait() throws InterruptedException {
-    while (controlStock && stock >= maximo) {
-        wait();
-    }
-    stock++;
-    producidos++;
-    notifyAll();
-}
-
-private void producirSleep() throws InterruptedException {
-    while (true) {
-        synchronized (this) {
-            if (!controlStock || stock < maximo) {
-                stock++;
-                producidos++;
-                return;
-            }
-        }
-        Thread.sleep(50);
-    }
-}
-
-private void producirSinSync() throws InterruptedException {
-    while (controlStock && stock >= maximo) {
-        Thread.sleep(50);
-    }
-    int leido = stock;          // 1. leer
-    leido = leido + 1;          // 2. calcular
-    stock = leido;              // 3. escribir
-    contarProduccion();         // el contador SÍ protegido
+public void consumir() throws InterruptedException {
+    estrategia.consumir(this);
 }
 ```
 
@@ -341,36 +328,101 @@ private void producirSinSync() throws InterruptedException {
 
 - `stock`: unidades actuales. Empieza en el mínimo. Es `volatile` para que, en modo sin sincronización, los demás hilos vean el último valor.
 - `producidos` y `consumidos`: totales acumulados, para el stock esperado.
-- `controlStock`, `modoEspera` y `sincronizado`: los tres interruptores de la práctica, copiados del `Config`.
+- `controlStock`: si hay que respetar los límites, copiado del `Config`.
+- `estrategia`: la forma de producir y consumir. Sustituye a los antiguos `modoEspera` y `sincronizado`, y al `if` que elegía entre `producirWait()`, `producirSleep()` y `producirSinSync()`.
 
-**`producir()` — elige el modo**
+**`producir()` y `consumir()`**
 
-- **No** es `synchronized`. Si lo fuera, en modo sleep el hilo dormiría con el cerrojo cogido y nadie podría consumir.
+- **No** son `synchronized`. Si lo fueran, la estrategia de sleep dormiría con el cerrojo cogido y nadie podría consumir. Cada estrategia coge el cerrojo cuando le toca.
 
-**`producirWait()` — con wait/notifyAll**
+**Métodos para las estrategias** (sin `public`: solo los ven las clases del paquete `model.recurso`)
 
-- El método es `synchronized`: comprobar y modificar es atómico.
-- `while (...) wait()`: si no cabe, el hilo **suelta el cerrojo** y se duerme, para que un consumidor pueda entrar.
-- `notifyAll()`: despierta a todos los hilos bloqueados en este recurso, y cada uno vuelve a comprobar su condición.
-
-**`producirSleep()` — con sleep**
-
-- Comprobar y sumar van dentro de un **bloque** `synchronized`, así que siguen siendo una sección crítica.
-- `Thread.sleep` va **fuera** del bloque, para no dormir con el cerrojo.
-- No hace falta `notifyAll()`: en este modo nadie está en `wait()`.
-
-**`producirSinSync()` — sin sincronización**
-
-- Los tres pasos se escriben por separado para que se vea dónde se puede colar otro hilo.
-- `contarProduccion()` es un método `synchronized` que solo suma el contador: el error se provoca en el stock, pero la referencia para detectarlo es fiable.
-
-**`consumir()`** hace lo mismo con sus tres versiones, restando y comprobando el mínimo.
+| Método | Qué hace |
+| :--- | :--- |
+| `hayHueco()`, `hayStock()` | ¿Se puede producir / consumir? Sin control de stock, siempre `true`. |
+| `anadir()`, `quitar()` | Cambian el stock y su contador. Las llama quien ya tiene el cerrojo. |
+| `leerStock()`, `escribirStock(v)` | Solo para `SinSync`: leer y escribir por separado, sin cerrojo. |
+| `contarProduccion()`, `contarConsumicion()` | `synchronized`: suman el contador aunque el stock vaya sin proteger. |
 
 **Lecturas**
 
 - `getStock()` y `getStockEsperado()` son `synchronized`: leen con el cerrojo y, en el caso del esperado, no mezclan un `producidos` "de antes" con un `consumidos` "de después".
 - `hayDescuadre()`: stock real ≠ esperado.
 - `fueraDeLimites()`: stock por debajo del mínimo o por encima del máximo.
+
+### `EstrategiaSincronizacion` y sus tres clases
+
+```java
+public interface EstrategiaSincronizacion {
+    void producir(Resource r) throws InterruptedException;
+    void consumir(Resource r) throws InterruptedException;
+}
+```
+
+Como el cerrojo es el del **recurso**, las estrategias escriben `synchronized (r)`, `r.wait()` y `r.notifyAll()`: si usaran el suyo propio, dos recursos con la misma estrategia se bloquearían entre sí.
+
+**`EsperaWait` — con wait/notifyAll**
+
+```java
+public void producir(Resource r) throws InterruptedException {
+    synchronized (r) {              // el candado es el del recurso, no el de esta clase
+        while (!r.hayHueco()) {
+            r.wait();
+        }
+        r.anadir();
+        r.notifyAll();
+    }
+}
+```
+
+- Comprobar y modificar van dentro del mismo bloque: es atómico.
+- `while (...) wait()`: si no cabe, el hilo **suelta el cerrojo** y se duerme, para que un consumidor pueda entrar. Es `while` y no `if` porque, al despertar, otro hilo puede haberse adelantado.
+- `notifyAll()`: despierta a todos los hilos bloqueados en este recurso, y cada uno vuelve a comprobar su condición.
+
+**`EsperaSleep` — con sleep**
+
+```java
+public void producir(Resource r) throws InterruptedException {
+    while (true) {
+        synchronized (r) {
+            if (r.hayHueco()) {
+                r.anadir();
+                return;
+            }
+        }
+        Thread.sleep(50);   // fuera del bloque
+    }
+}
+```
+
+- Comprobar y sumar van dentro de un **bloque** `synchronized`, así que siguen siendo una sección crítica.
+- `Thread.sleep` va **fuera** del bloque, para no dormir con el cerrojo.
+- No hace falta `notifyAll()`: en este modo nadie está en `wait()`.
+
+**`SinSync` — sin sincronización**
+
+```java
+public void producir(Resource r) throws InterruptedException {
+    while (!r.hayHueco()) {
+        Thread.sleep(50);
+    }
+    int leido = r.leerStock();   // 1. leer
+    leido = leido + 1;           // 2. calcular
+    r.escribirStock(leido);      // 3. escribir
+    r.contarProduccion();        // el contador SÍ protegido
+}
+```
+
+- Los tres pasos se escriben por separado para que se vea dónde se puede colar otro hilo.
+- `contarProduccion()` solo suma el contador con el cerrojo: el error se provoca en el stock, pero la referencia para detectarlo es fiable.
+
+`consumir()` es igual en las tres, con `hayStock()`, `quitar()` y restando.
+
+**Qué se gana con Strategy**
+
+- `Resource` pasa de tener seis métodos de producir y consumir y un `if` en cada entrada a delegar en una línea.
+- Cada modo se lee entero en su propia clase.
+- Añadir otro modo (por ejemplo, con `ReentrantLock`) es una clase nueva y una línea en `Model.crearEstrategia()`, sin tocar `Resource`.
 
 ### `Producer`
 
@@ -465,7 +517,19 @@ Crea los recursos y los hilos a partir del `Config`.
 **`iniciar(config)`**
 
 1. Pone EN_MARCHA y vacía las listas: cada simulación empieza limpia.
-2. Crea `numRecursos` recursos, llamados R1, R2…
+2. Elige la estrategia con `crearEstrategia(config)` y crea `numRecursos` recursos, llamados R1, R2…, todos con esa misma estrategia:
+
+```java
+private EstrategiaSincronizacion crearEstrategia(Config config) {
+    if (!config.sincronizado()) {
+        return new SinSync();
+    } else if (config.modoEspera() == WaitMode.SLEEP) {
+        return new EsperaSleep();
+    } else {
+        return new EsperaWait();
+    }
+}
+```
 3. Por cada productor: sortea su objetivo, prepara su lista de recursos (fijo o variable), lo guarda, crea su `Thread` con nombre, lo marca como **daemon** y lo arranca.
 4. Lo mismo con los consumidores.
 5. Arranca el **vigilante**.

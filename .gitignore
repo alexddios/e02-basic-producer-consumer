@@ -28,3 +28,5 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+### Plugin de Discord del IDE ###
+.idea/discord.xml
