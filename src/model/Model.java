@@ -1,9 +1,9 @@
 package model;
 
-import config.Config;
-import config.Estado;
-import config.HiloInfo;
-import config.ResourceInfo;
+import config.*;
+import model.hilos.Consumer;
+import model.hilos.Producer;
+import model.recurso.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,13 +43,13 @@ public class Model implements IModel {
         estado= Estado.EN_MARCHA;
         // Cada simulación empieza con recursos y listas nuevos.
         resources.clear();
+        EstrategiaSincronizacion estrategia = crearEstrategia(config);
         for (int i = 0; i < config.numRecursos(); i++) {
             String nombre = String.format("R%d",i+1);
             resources.add(new Resource(config.stockMin(),
                     config.stockMax(),
                     nombre,config.controlStock(),
-                    config.modoEspera(),
-                    config.sincronizado()));
+                    estrategia));
         }
         producers.clear();
         consumers.clear();
@@ -239,6 +239,16 @@ public class Model implements IModel {
     private void cerrarTramo(){
         if (estado == Estado.EN_MARCHA){
             acumuladoMs += System.currentTimeMillis()-inicioTramo;
+        }
+    }
+
+    private EstrategiaSincronizacion crearEstrategia(Config config){
+        if (!config.sincronizado()){
+            return new SinSync();
+        } else if (config.modoEspera() == WaitMode.SLEEP) {
+            return new EsperaSleep();
+        }else{
+            return new EsperaWait();
         }
     }
 }

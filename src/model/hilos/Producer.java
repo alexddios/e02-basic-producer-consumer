@@ -1,78 +1,82 @@
-package model;
+package model.hilos;
 
-import config.Estado;
 import config.EstadoHilo;
+import model.recurso.Resource;
 
 import java.util.List;
 import java.util.Random;
 
 /**
- * Hilo consumidor. Funciona igual que Producer, pero retira unidades del recurso.
- * Es la TAREA (Runnable); el Thread que la ejecuta lo crea Model.
+ * Hilo productor. Es la TAREA (Runnable); el Thread que la ejecuta lo crea Model.
+ * En cada vuelta: espera si está en pausa, "fabrica" (duerme un tiempo
+ * aleatorio) y deja la unidad en uno de sus recursos.
  */
-public class Consumer implements Runnable{
+public class Producer implements Runnable{
     // Recursos con los que puede trabajar: uno solo en modo fijo, todos en modo variable.
     private final List<Resource> resources;
     private final int tiempoMin;
     private final int tiempoMax;
-    // Unidades que debe consumir. Integer.MAX_VALUE significa ilimitado.
-    private final int objetivo;
     private final Random random;
-
-    // volatile: las cambia un hilo y las lee otro (Model al pausar, la Vista al refrescar).
+    // volatile: estas variables las cambia un hilo y las lee otro
+    // (el propio productor, Model al pausar, la Vista al refrescar).
     private volatile int contador;
     private volatile boolean pausado;
+    // Unidades que debe producir. Integer.MAX_VALUE significa ilimitado.
+    private final int objetivo;
     private volatile EstadoHilo estadoHilo;
     private final String nombre;
 
 
-
-    public Consumer(List<Resource> resources, int tiempoMin, int tiempoMax, int objetivo, String nombre) {
+    public Producer(List<Resource> resources,int tiempoMin, int tiempoMax, int objetivo, String nombre) {
         this.resources = resources;
         random = new Random();
         this.tiempoMin = tiempoMin;
         this.tiempoMax = tiempoMax;
-        this.contador =0;
+        this.contador=0;
         this.pausado = false;
-        this.objetivo = objetivo;
+        this.objetivo =objetivo;
         this.estadoHilo = EstadoHilo.PAUSA;
-        this.nombre=nombre;
+        this.nombre = nombre;
     }
+
     @Override
-    public void run(){
+    public void run() {
         try{
             // Bucle de trabajo: dura hasta alcanzar el objetivo o hasta que lo interrumpan.
             while (contador < objetivo){
                 // Bucle de pausa: espera activa mientras el Model lo tenga en pausa.
+                // Se mira al principio de cada vuelta, antes de empezar la siguiente unidad.
                 while (pausado) {
                     this.estadoHilo = EstadoHilo.PAUSA;
                     Thread.sleep(50);
+
                 }
-                // Simula el tiempo que tarda en consumir la unidad.
+                // Simula el tiempo que tarda en fabricar la unidad.
                 this.estadoHilo = EstadoHilo.TRABAJANDO;
                 Thread.sleep(random.nextInt(tiempoMin,tiempoMax+1));
-                // Puede quedarse esperando dentro de consumir() si el recurso está vacío.
+                // Puede quedarse esperando dentro de producir() si el recurso está lleno.
                 this.estadoHilo = EstadoHilo.ESPERANDO;
-                // Se elige el recurso en cada consumición (en modo fijo siempre el mismo).
+
+                // Se elige el recurso en CADA producción: en modo fijo la lista
+                // tiene un solo elemento y siempre sale el mismo.
                 Resource elegido = resources.get(random.nextInt(resources.size()));
-                elegido.consumir();
+                elegido.producir();
                 this.contador++;
-//                System.out.printf("%s -> %s: %d %n",Thread.currentThread().getName(),elegido.getNombre(),elegido.getStock());
+
             }
             // Ha llegado a su objetivo: termina por sí solo.
             this.estadoHilo = EstadoHilo.ACABADO;
-
         }catch (InterruptedException e){
-            // Detener: interrupt() lo saca de sleep()/wait() con esta excepción.
-            // No es un error, es la señal para terminar.
-            this.estadoHilo = EstadoHilo.ACABADO;
+            // interrupt() (botón Detener) despierta al hilo si está en sleep() o wait()
+            // y lanza esta excepción: no es un error, es la señal para terminar.
+            this.estadoHilo=EstadoHilo.ACABADO;
         }
     }
     public int getContador(){
         return contador;
     }
 
-    /** Lo llama Model desde otro hilo; el consumidor lo verá en su bucle de pausa. */
+    /** Lo llama Model desde otro hilo; el productor lo verá en su bucle de pausa. */
     public void pausar(){
         this.pausado = true;
     }
@@ -80,12 +84,13 @@ public class Consumer implements Runnable{
         this.pausado = false;
     }
     public EstadoHilo getEstadoHilo(){
-        return this.estadoHilo;
+        return estadoHilo;
     }
     public String getNombre(){
         return this.nombre;
     }
 
+    /** Devuelve -1 si es ilimitado, para que la Vista no muestre Integer.MAX_VALUE. */
     public int getObjetivo() {
         return objetivo == Integer.MAX_VALUE ? -1 : objetivo ;
     }
