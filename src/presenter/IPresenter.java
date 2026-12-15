@@ -14,4 +14,5 @@ public interface IPresenter {
     int getTotalConsumido();
     List<ResourceInfo> getResources();
     List<HiloInfo> getHilos();
+    int getTiempoMs();
 }

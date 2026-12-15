@@ -24,6 +24,8 @@ public class Model implements IModel {
     // volatile: lo cambian el hilo de Swing y el vigilante, y lo lee la Vista.
     private volatile Estado estado;
     private final Random random;
+    private long acumuladoMs;
+    private long inicioTramo;
 
 
     public Model(){
@@ -36,6 +38,8 @@ public class Model implements IModel {
     }
     @Override
     public void iniciar(Config config){
+        inicioTramo = System.currentTimeMillis();
+        acumuladoMs = 0;
         estado= Estado.EN_MARCHA;
         // Cada simulación empieza con recursos y listas nuevos.
         resources.clear();
@@ -102,6 +106,7 @@ public class Model implements IModel {
      */
     @Override
     public void detener() {
+        cerrarTramo();
         estado = Estado.DETENIDO;
         for (Thread hilo : hilos){
             hilo.interrupt();
@@ -183,9 +188,18 @@ public class Model implements IModel {
         return  res;
     }
 
+    @Override
+    public int getTiempoMs() {
+        if (estado == Estado.EN_MARCHA){
+            return (int) (acumuladoMs + (System.currentTimeMillis()-inicioTramo));
+        }
+        return (int) acumuladoMs;
+    }
+
     /** Pone el "cartel" de pausa a todos los hilos; cada uno lo mira al empezar su vuelta. */
     @Override
     public void pausar(){
+        acumuladoMs += System.currentTimeMillis()-inicioTramo;
         this.estado = Estado.EN_PAUSA;
         for (Producer p: producers){
             p.pausar();
@@ -196,6 +210,7 @@ public class Model implements IModel {
     }
     @Override
     public void reanudar(){
+        inicioTramo = System.currentTimeMillis();
         estado= Estado.EN_MARCHA;
         for (Producer p: producers){
             p.reanudar();
@@ -218,6 +233,12 @@ public class Model implements IModel {
 
     /** Solo lo usa el vigilante (mismo paquete); por eso no está en IModel. */
     public void setEstado(Estado estado) {
+        cerrarTramo();
         this.estado = estado;
+    }
+    private void cerrarTramo(){
+        if (estado == Estado.EN_MARCHA){
+            acumuladoMs += System.currentTimeMillis()-inicioTramo;
+        }
     }
 }

@@ -91,6 +91,7 @@ public class View implements IView,Runnable, ActionListener {
                         presenter.getStockTotal(),
                         presenter.getTotalProducido(),
                         presenter.getTotalConsumido(),
+                        presenter.getTiempoMs(),
                         presenter.getResources(),
                         presenter.getHilos()));
             }

@@ -18,4 +18,5 @@ public interface IModel {
     Estado getEstado();
     List<ResourceInfo> getResources();
     List<HiloInfo> getHilos();
+    int getTiempoMs();
 }

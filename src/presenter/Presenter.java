@@ -88,6 +88,12 @@ public class Presenter implements IPresenter{
     public List<HiloInfo> getHilos() {
         return model.getHilos();
     }
+
+    @Override
+    public int getTiempoMs() {
+        return model.getTiempoMs();
+    }
+
     /**
      * Comprueba los rangos. Devuelve el mensaje de error, o null si todo está bien.
      * Los rangos que no se usan (ilimitado, sin control de stock) no se validan.

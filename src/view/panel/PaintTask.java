@@ -19,6 +19,7 @@ public class PaintTask implements Runnable{
     private final int stockTotal;
     private final int producido;
     private final int consumido;
+    private final  int tiempoMs;
     private final List<ResourceInfo> resources;
     private final  List<HiloInfo> hilos;
     private final ControlPanel controlPanel;
@@ -30,6 +31,7 @@ public class PaintTask implements Runnable{
                      int stockTotal,
                      int producido,
                      int consumido,
+                     int tiempoMs,
                      List<ResourceInfo> resources,
                      List<HiloInfo> hilos){
         this.detailPanel = detailPanel;
@@ -38,6 +40,7 @@ public class PaintTask implements Runnable{
         this.stockTotal = stockTotal;
         this.producido = producido;
         this.consumido=consumido;
+        this.tiempoMs = tiempoMs;
         this.resources = resources;
         this.hilos = hilos;
     }
@@ -45,7 +48,7 @@ public class PaintTask implements Runnable{
     /** Se ejecuta en el hilo de Swing (EDT). */
     @Override
     public void run() {
-        this.detailPanel.actualizar(this.estado,stockTotal,producido,consumido,resources,hilos);
+        this.detailPanel.actualizar(this.estado,stockTotal,producido,consumido,tiempoMs,resources,hilos);
         // Al finalizar nadie pulsa ningún botón, así que es el refresco quien
         // se entera y vuelve a dejar editar los ajustes.
         if(estado == Estado.FINALIZADO){
