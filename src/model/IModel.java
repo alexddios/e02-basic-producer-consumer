@@ -1,9 +1,6 @@
 package model;
 
-import config.Config;
-import config.Estado;
-import config.HiloInfo;
-import config.ResourceInfo;
+import config.*;
 
 import java.util.List;
 
@@ -19,4 +16,5 @@ public interface IModel {
     List<ResourceInfo> getResources();
     List<HiloInfo> getHilos();
     int getTiempoMs();
+    List<Suceso> getSucesos();
 }

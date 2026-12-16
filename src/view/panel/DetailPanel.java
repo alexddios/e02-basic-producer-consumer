@@ -3,6 +3,7 @@ package view.panel;
 import config.Estado;
 import config.HiloInfo;
 import config.ResourceInfo;
+import config.Suceso;
 
 import javax.swing.*;
 import java.awt.*;
@@ -22,6 +23,7 @@ public class DetailPanel extends JPanel {
     private final JPanel panelRecursos;
     private final List<TarjetaRecurso> tarjetasRecursos = new ArrayList<>();
     private final JPanel panelHilos;
+    private final PanelBitacora panelBitacora;
     private final List<TarjetaHilo> tarjetasHilos = new ArrayList<>();
 
     public DetailPanel(){
@@ -72,6 +74,16 @@ public class DetailPanel extends JPanel {
         c.fill = GridBagConstraints.BOTH;
         c.weighty =1;
         add(jScrollPane,c);
+
+        panelBitacora = new PanelBitacora();
+        // Envoltorio: en NORTH las filas conservan su altura natural y no se estiran.
+        JPanel envoltorioBitacora = new JPanel(new BorderLayout());
+        envoltorioBitacora.add(panelBitacora, BorderLayout.NORTH);
+
+        JScrollPane scrollPane = new JScrollPane(envoltorioBitacora);
+        c.gridy = 8;
+        add(scrollPane,c);
+
     }
     public void actualizar(Estado estado,
                            int stockTotal,
@@ -79,7 +91,8 @@ public class DetailPanel extends JPanel {
                            int consumido,
                            int tiempoMs,
                            List<ResourceInfo> resources,
-                           List<HiloInfo> hilos){
+                           List<HiloInfo> hilos,
+                           List<Suceso> sucesos){
         this.lblEstado.setText(String.format("Estado: %s",estado));
         this.lblStockTotal.setText(String.format("Total: %d",stockTotal));
         this.lblTotalProducido.setText(String.format("Producido: %d",producido));
@@ -117,6 +130,7 @@ public class DetailPanel extends JPanel {
         for (int i = 0; i < hilos.size(); i++) {
             tarjetasHilos.get(i).actualizar(hilos.get(i));
         }
+        panelBitacora.actualizar(sucesos);
 
     }
 }

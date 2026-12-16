@@ -93,7 +93,8 @@ public class View implements IView,Runnable, ActionListener {
                         presenter.getTotalConsumido(),
                         presenter.getTiempoMs(),
                         presenter.getResources(),
-                        presenter.getHilos()));
+                        presenter.getHilos(),
+                        presenter.getSucesos()));
             }
         } catch (InterruptedException e) {
             System.out.println("El View se ha interrumpido");

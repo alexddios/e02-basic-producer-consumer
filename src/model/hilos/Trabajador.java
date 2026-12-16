@@ -1,6 +1,8 @@
 package model.hilos;
 
 import config.EstadoHilo;
+import config.TipoSuceso;
+import model.Bitacora;
 import model.recurso.Resource;
 
 import java.util.List;
@@ -27,9 +29,10 @@ public abstract class Trabajador implements Runnable{
     private final int objetivo;
     private volatile EstadoHilo estadoHilo;
     private final String nombre;
+    private final Bitacora bitacora;
 
 
-    protected Trabajador(List<Resource> resources,int tiempoMin, int tiempoMax, int objetivo, String nombre) {
+    protected Trabajador(List<Resource> resources,int tiempoMin, int tiempoMax, int objetivo, String nombre, Bitacora bitacora) {
         this.resources = resources;
         random = new Random();
         this.tiempoMin = tiempoMin;
@@ -39,6 +42,7 @@ public abstract class Trabajador implements Runnable{
         this.objetivo =objetivo;
         this.estadoHilo = EstadoHilo.PAUSA;
         this.nombre = nombre;
+        this.bitacora = bitacora;
     }
 
     /** El método plantilla: es final para que ninguna hija cambie el orden de los pasos. */
@@ -69,6 +73,7 @@ public abstract class Trabajador implements Runnable{
             }
             // Ha llegado a su objetivo: termina por sí solo.
             this.estadoHilo = EstadoHilo.ACABADO;
+            bitacora.registrar(TipoSuceso.OK,String.format("%s ha acabado",getNombre()));
         }catch (InterruptedException e){
             // interrupt() (botón Detener) despierta al hilo si está en sleep() o wait()
             // y lanza esta excepción: no es un error, es la señal para terminar.

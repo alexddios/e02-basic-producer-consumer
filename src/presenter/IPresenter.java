@@ -15,4 +15,5 @@ public interface IPresenter {
     List<ResourceInfo> getResources();
     List<HiloInfo> getHilos();
     int getTiempoMs();
+    List<Suceso> getSucesos();
 }

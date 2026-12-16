@@ -1,9 +1,6 @@
 package presenter;
 
-import config.Config;
-import config.Estado;
-import config.HiloInfo;
-import config.ResourceInfo;
+import config.*;
 import model.IModel;
 import view.IView;
 
@@ -92,6 +89,11 @@ public class Presenter implements IPresenter{
     @Override
     public int getTiempoMs() {
         return model.getTiempoMs();
+    }
+
+    @Override
+    public List<Suceso> getSucesos() {
+        return model.getSucesos();
     }
 
     /**

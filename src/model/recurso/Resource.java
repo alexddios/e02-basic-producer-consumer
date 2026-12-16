@@ -1,5 +1,8 @@
 package model.recurso;
 
+import config.TipoSuceso;
+import model.Bitacora;
+
 /**
  * Recurso compartido (almacén) sobre el que trabajan productores y consumidores.
  * Es el único objeto que tocan varios hilos a la vez. Guarda el stock y los contadores,
@@ -27,6 +30,10 @@ public class Resource {
     // candado, incluso en modo sin sincronización, para que sean fiables.
     private int producidos;
     private int consumidos;
+
+    private final Bitacora bitacora;
+    private boolean descuadreAvisado;
+
     private final EstrategiaSincronizacion estrategia;
 
 
@@ -34,7 +41,7 @@ public class Resource {
                     int maximo,
                     String nombre,
                     boolean controlStock,
-                    EstrategiaSincronizacion estrategia) {
+                    EstrategiaSincronizacion estrategia, Bitacora bitacora) {
         this.maximo = maximo;
         this.minimo = minimo;
         this.stock = minimo;
@@ -43,6 +50,7 @@ public class Resource {
         this.estrategia=estrategia;
         this.producidos = 0;
         this.consumidos = 0;
+        this.bitacora = bitacora;
     }
 
     /**
@@ -52,6 +60,7 @@ public class Resource {
      */
     public void producir() throws InterruptedException {
         estrategia.producir(this);
+        comprobarDescuadre();
     }
 
     /**
@@ -66,6 +75,7 @@ public class Resource {
      */
     public void consumir() throws InterruptedException {
         estrategia.consumir(this);
+        comprobarDescuadre();
     }
 
 
@@ -143,5 +153,12 @@ public class Resource {
 
     void escribirStock(int valor) {
         stock = valor;
+    }
+
+    private synchronized void comprobarDescuadre(){
+        if (hayDescuadre() && !descuadreAvisado){
+            descuadreAvisado = true;
+            bitacora.registrar(TipoSuceso.ERROR,String.format("Descuadre en %s",nombre));
+        }
     }
 }

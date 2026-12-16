@@ -3,6 +3,7 @@ package view.panel;
 import config.Estado;
 import config.HiloInfo;
 import config.ResourceInfo;
+import config.Suceso;
 
 import java.util.List;
 
@@ -23,6 +24,7 @@ public class PaintTask implements Runnable{
     private final List<ResourceInfo> resources;
     private final  List<HiloInfo> hilos;
     private final ControlPanel controlPanel;
+    private final List<Suceso> sucesos;
 
 
     public PaintTask(DetailPanel detailPanel,
@@ -33,7 +35,8 @@ public class PaintTask implements Runnable{
                      int consumido,
                      int tiempoMs,
                      List<ResourceInfo> resources,
-                     List<HiloInfo> hilos){
+                     List<HiloInfo> hilos,
+                     List<Suceso> sucesos){
         this.detailPanel = detailPanel;
         this.controlPanel = controlPanel;
         this.estado = estado;
@@ -43,12 +46,13 @@ public class PaintTask implements Runnable{
         this.tiempoMs = tiempoMs;
         this.resources = resources;
         this.hilos = hilos;
+        this.sucesos = sucesos;
     }
 
     /** Se ejecuta en el hilo de Swing (EDT). */
     @Override
     public void run() {
-        this.detailPanel.actualizar(this.estado,stockTotal,producido,consumido,tiempoMs,resources,hilos);
+        this.detailPanel.actualizar(this.estado,stockTotal,producido,consumido,tiempoMs,resources,hilos,sucesos);
         // Al finalizar nadie pulsa ningún botón, así que es el refresco quien
         // se entera y vuelve a dejar editar los ajustes.
         if(estado == Estado.FINALIZADO){

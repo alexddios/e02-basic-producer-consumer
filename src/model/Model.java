@@ -14,7 +14,7 @@ import java.util.Random;
  * iniciar, pausar, reanudar y detener la simulación.
  * No conoce ni a la Vista ni al Presenter.
  */
-public class Model implements IModel {
+public class Model implements IModel, Reloj {
     // Se guardan los Thread (para interrupt/join) y también los Runnable
     // (Producer/Consumer) para poder leer sus contadores y su estado.
     private final List<Thread> hilos;
@@ -26,6 +26,7 @@ public class Model implements IModel {
     private final Random random;
     private long acumuladoMs;
     private long inicioTramo;
+    private final Bitacora bitacora;
 
 
     public Model(){
@@ -35,11 +36,14 @@ public class Model implements IModel {
         this.resources = new ArrayList<>();
         this.estado = Estado.PARADO;
         this.random = new Random();
+        this.bitacora = new Bitacora(this);
     }
     @Override
     public void iniciar(Config config){
+        bitacora.limpiar();
         inicioTramo = System.currentTimeMillis();
         acumuladoMs = 0;
+        bitacora.registrar(TipoSuceso.INFO,"Simulación iniciada");
         estado= Estado.EN_MARCHA;
         // Cada simulación empieza con recursos y listas nuevos.
         resources.clear();
@@ -49,7 +53,7 @@ public class Model implements IModel {
             resources.add(new Resource(config.stockMin(),
                     config.stockMax(),
                     nombre,config.controlStock(),
-                    estrategia));
+                    estrategia,bitacora));
         }
         producers.clear();
         consumers.clear();
@@ -65,7 +69,8 @@ public class Model implements IModel {
                     config.tiempoProducirMin(),
                     config.tiempoProducirMax(),
                     objetivo,
-                    nombre);
+                    nombre,
+                    bitacora);
             producers.add(producer);
             Thread productor = new Thread(producer,nombre);
             hilos.add(productor);
@@ -84,7 +89,8 @@ public class Model implements IModel {
                     config.tiempoConsumirMin(),
                     config.tiempoConsumirMax(),
                     objetivo,
-                    nombre);
+                    nombre,
+                    bitacora);
             consumers.add(consumer);
             Thread consumidor = new Thread(consumer,nombre);
             hilos.add(consumidor);
@@ -108,6 +114,7 @@ public class Model implements IModel {
     public void detener() {
         cerrarTramo();
         estado = Estado.DETENIDO;
+        bitacora.registrar(TipoSuceso.AVISO,"Simulación detenida");
         for (Thread hilo : hilos){
             hilo.interrupt();
         }
@@ -196,11 +203,17 @@ public class Model implements IModel {
         return (int) acumuladoMs;
     }
 
+    @Override
+    public List<Suceso> getSucesos() {
+        return bitacora.getSucesos();
+    }
+
     /** Pone el "cartel" de pausa a todos los hilos; cada uno lo mira al empezar su vuelta. */
     @Override
     public void pausar(){
         acumuladoMs += System.currentTimeMillis()-inicioTramo;
         this.estado = Estado.EN_PAUSA;
+        bitacora.registrar(TipoSuceso.INFO,"Pausa");
         for (Producer p: producers){
             p.pausar();
         }
@@ -212,6 +225,7 @@ public class Model implements IModel {
     public void reanudar(){
         inicioTramo = System.currentTimeMillis();
         estado= Estado.EN_MARCHA;
+        bitacora.registrar(TipoSuceso.INFO,"Reanudada");
         for (Producer p: producers){
             p.reanudar();
         }
@@ -235,6 +249,9 @@ public class Model implements IModel {
     public void setEstado(Estado estado) {
         cerrarTramo();
         this.estado = estado;
+        if (estado == Estado.FINALIZADO){
+            bitacora.registrar(TipoSuceso.OK,"Simulación finalizada");
+        }
     }
     private void cerrarTramo(){
         if (estado == Estado.EN_MARCHA){
