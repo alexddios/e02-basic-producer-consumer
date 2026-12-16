@@ -22,31 +22,24 @@ public class Presenter implements IPresenter{
 
     /**
      * Botón Iniciar. Primero valida: si hay error se avisa y no se toca nada.
-     * En pausa reanuda; si no está en marcha, inicia y bloquea los ajustes.
+     * Si todo está bien, se lo pide al modelo (según su estado inicia, reanuda o no hace nada)
+     * y bloquea los ajustes.
      */
     @Override
     public void alIniciar(Config config) {
         String error = validar(config);
         if (error != null) {
             view.mostrarError(error);
-            return;
+            return;        // si hay error, no se sigue
         }
-        if(model.getEstado()==Estado.EN_PAUSA){
-            model.reanudar();
-
-        }else if(model.getEstado() != Estado.EN_MARCHA){
-            model.iniciar(config);
-            view.setAjustesEditables(false);
-        }
-
+        model.iniciar(config);
+        view.setAjustesEditables(false);
     }
 
-    /** Botón Pausa: solo tiene sentido pausar algo que está en marcha. */
+    /** Botón Pausa: el estado del modelo decide si hay algo que pausar. */
     @Override
     public void alPausar() {
-        if (model.getEstado() == Estado.EN_MARCHA) {
-            model.pausar();
-        }
+        model.pausar();
     }
 
     /** Botón Detener: interrumpe los hilos, espera a que terminen y desbloquea los ajustes. */

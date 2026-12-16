@@ -1,6 +1,10 @@
 package model;
 
 import config.*;
+import model.estados.EnMarcha;
+import model.estados.EnPausa;
+import model.estados.EstadoSimulacion;
+import model.estados.Reposo;
 import model.hilos.Consumer;
 import model.hilos.Producer;
 import model.recurso.*;
@@ -12,6 +16,7 @@ import java.util.Random;
 /**
  * Modelo: crea los recursos y los hilos a partir del Config y permite
  * iniciar, pausar, reanudar y detener la simulación.
+ * Qué hace cada orden depende del estado actual (patrón State, ver EstadoSimulacion).
  * No conoce ni a la Vista ni al Presenter.
  */
 public class Model implements IModel, Reloj {
@@ -22,7 +27,7 @@ public class Model implements IModel, Reloj {
     private final List<Consumer> consumers;
     private final List<Resource> resources;
     // volatile: lo cambian el hilo de Swing y el vigilante, y lo lee la Vista.
-    private volatile Estado estado;
+    private volatile EstadoSimulacion estado;
     private final Random random;
     private long acumuladoMs;
     private long inicioTramo;
@@ -34,17 +39,17 @@ public class Model implements IModel, Reloj {
         this.producers = new ArrayList<>();
         this.consumers = new ArrayList<>();
         this.resources = new ArrayList<>();
-        this.estado = Estado.PARADO;
+        this.estado = new Reposo(Estado.PARADO);
         this.random = new Random();
         this.bitacora = new Bitacora(this);
     }
-    @Override
-    public void iniciar(Config config){
+    /** Crea recursos e hilos y los pone a trabajar. Lo llama el estado Reposo. */
+    public void arrancar(Config config){
         bitacora.limpiar();
         inicioTramo = System.currentTimeMillis();
         acumuladoMs = 0;
         bitacora.registrar(TipoSuceso.INFO,"Simulación iniciada");
-        estado= Estado.EN_MARCHA;
+        estado= new EnMarcha();
         // Cada simulación empieza con recursos y listas nuevos.
         resources.clear();
         EstrategiaSincronizacion estrategia = crearEstrategia(config);
@@ -110,10 +115,9 @@ public class Model implements IModel, Reloj {
      * cada uno con join(). En dos bucles para que terminen en paralelo y no
      * uno detrás de otro.
      */
-    @Override
-    public void detener() {
+    public void parar() {
         cerrarTramo();
-        estado = Estado.DETENIDO;
+        estado = new Reposo(Estado.DETENIDO);
         bitacora.registrar(TipoSuceso.AVISO,"Simulación detenida");
         for (Thread hilo : hilos){
             hilo.interrupt();
@@ -127,6 +131,23 @@ public class Model implements IModel, Reloj {
             }
         }
     }
+
+    // Órdenes de IModel: no miran el estado, se lo pasan al objeto estado.
+    @Override
+    public void iniciar(Config config) {
+        estado.iniciar(this,config);
+    }
+
+    @Override
+    public void detener() {
+        estado.detener(this);
+    }
+
+    @Override
+    public void pausar() {
+        estado.pausar(this);
+    }
+
     @Override
     public int getContadorProd(){
         int res = 0;
@@ -197,7 +218,7 @@ public class Model implements IModel, Reloj {
 
     @Override
     public int getTiempoMs() {
-        if (estado == Estado.EN_MARCHA){
+        if (estado.getTipo() == Estado.EN_MARCHA){
             return (int) (acumuladoMs + (System.currentTimeMillis()-inicioTramo));
         }
         return (int) acumuladoMs;
@@ -208,11 +229,10 @@ public class Model implements IModel, Reloj {
         return bitacora.getSucesos();
     }
 
-    /** Pone el "cartel" de pausa a todos los hilos; cada uno lo mira al empezar su vuelta. */
-    @Override
-    public void pausar(){
+    /** Pone el "cartel" de pausa a todos los hilos; cada uno lo mira al empezar su vuelta. Lo llama EnMarcha. */
+    public void congelar(){
         acumuladoMs += System.currentTimeMillis()-inicioTramo;
-        this.estado = Estado.EN_PAUSA;
+        this.estado = new EnPausa();
         bitacora.registrar(TipoSuceso.INFO,"Pausa");
         for (Producer p: producers){
             p.pausar();
@@ -221,10 +241,10 @@ public class Model implements IModel, Reloj {
             c.pausar();
         }
     }
-    @Override
-    public void reanudar(){
+    /** Quita el "cartel" de pausa. Lo llama EnPausa. */
+    public void continuar(){
         inicioTramo = System.currentTimeMillis();
-        estado= Estado.EN_MARCHA;
+        estado= new EnMarcha();
         bitacora.registrar(TipoSuceso.INFO,"Reanudada");
         for (Producer p: producers){
             p.reanudar();
@@ -242,19 +262,19 @@ public class Model implements IModel, Reloj {
     }
     @Override
     public Estado getEstado() {
-        return estado;
+        return estado.getTipo();
     }
 
-    /** Solo lo usa el vigilante (mismo paquete); por eso no está en IModel. */
+    /** Deja la simulación en reposo con ese valor. Solo lo usa el vigilante; por eso no está en IModel. */
     public void setEstado(Estado estado) {
         cerrarTramo();
-        this.estado = estado;
+        this.estado = new Reposo(estado);
         if (estado == Estado.FINALIZADO){
             bitacora.registrar(TipoSuceso.OK,"Simulación finalizada");
         }
     }
     private void cerrarTramo(){
-        if (estado == Estado.EN_MARCHA){
+        if (estado.getTipo() == Estado.EN_MARCHA){
             acumuladoMs += System.currentTimeMillis()-inicioTramo;
         }
     }

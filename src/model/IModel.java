@@ -6,7 +6,6 @@ import java.util.List;
 
 public interface IModel {
     void iniciar(Config config);
-    void reanudar();
     void detener();
     void pausar();
     int getContadorProd();
