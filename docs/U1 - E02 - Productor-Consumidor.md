@@ -5,6 +5,7 @@ Esta práctica simula el problema clásico del **productor-consumidor**: varios 
 En este documento se repasan los conceptos necesarios, el UML del programa y los hilos que intervienen. Después se recorre el programa clase por clase:
 
 - Conceptos previos
+- Patrones de diseño
 - Productor-consumidor UML
 - Hilos aplicados
 - Funcionamiento
@@ -25,12 +26,15 @@ El programa se divide en **Model**, **View** y **Presenter**, comunicados por in
 MiProductorConsumidor/
 └── src/
     ├── Main.java      → crea modelo, vista y presenter y los conecta
-    ├── config/        → Config, enums (Estado, EstadoHilo, WaitMode) y las "fotos" ResourceInfo e HiloInfo
-    ├── model/         → Watcher, Model e IModel
-    │   ├── hilos/     → Producer y Consumer (las tareas de los hilos)
+    ├── config/        → Config, enums (Estado, EstadoHilo, WaitMode, TipoSuceso) y las "fotos" ResourceInfo, HiloInfo y Suceso
+    ├── model/         → Model, IModel, Watcher, Bitacora y Reloj
+    │   ├── estados/   → EstadoSimulacion, Reposo, EnMarcha y EnPausa (patrón State)
+    │   ├── hilos/     → Trabajador, Producer y Consumer (patrón Template Method)
     │   └── recurso/   → Resource y sus estrategias de sincronización (patrón Strategy)
     ├── presenter/     → Presenter e IPresenter
-    └── view/          → View, ControlPanel, DetailPanel, PaintTask e IView
+    └── view/          → View e IView
+        ├── panel/     → ControlPanel, DetailPanel, PaintTask, TarjetaRecurso, TarjetaHilo, Leyenda y PanelBitacora
+        └── estilo/    → Tema (colores y look and feel Nimbus)
 ```
 
 ### Recurso compartido y condición de carrera
@@ -102,6 +106,18 @@ Swing tiene su propio hilo, el **EDT** (*Event Dispatch Thread*), que pinta la v
 
 ---
 
+## Patrones de diseño
+
+Además de MVP, el modelo usa tres patrones. Cada uno quita un `if` o un bloque de código repetido y lo convierte en clases:
+
+| Patrón | Dónde | Qué resuelve |
+| :--- | :--- | :--- |
+| **Strategy** | `model.recurso`: `EstrategiaSincronizacion` con `EsperaWait`, `EsperaSleep` y `SinSync` | Los tres modos de sincronizar. `Resource` delega en la estrategia que le dan, en vez de elegir con un `if` en cada `producir()`/`consumir()`. Ver [Los tres modos](#los-tres-modos-patrón-strategy). |
+| **Template Method** | `model.hilos`: `Trabajador` con `Producer` y `Consumer` | El bucle de los hilos (pausa, trabajar, elegir recurso, actuar) estaba copiado en las dos clases. Ahora está una vez en `Trabajador.run()`, y las hijas solo dicen qué hacen con el recurso. Ver [`Trabajador`](#trabajador-producer-y-consumer). |
+| **State** | `model.estados`: `EstadoSimulacion` con `Reposo`, `EnMarcha` y `EnPausa` | Qué hacen Iniciar, Pausar y Detener depende del estado. El `Presenter` ya no pregunta el estado antes de mandar: el estado actual decide. Ver [Estados](#estados-patrón-state). |
+
+---
+
 ## Productor-consumidor UML
 
 ```mermaid
@@ -120,8 +136,17 @@ classDiagram
     namespace model {
         class Watcher
         class Model
+        class Bitacora
+        class Reloj { <<interface>> }
+    }
+    namespace model_estados {
+        class EstadoSimulacion { <<interface>> }
+        class Reposo
+        class EnMarcha
+        class EnPausa
     }
     namespace model_hilos {
+        class Trabajador { <<abstract>> }
         class Producer
         class Consumer
     }
@@ -139,6 +164,7 @@ classDiagram
         class Config { <<record>> }
         class HiloInfo { <<record>> }
         class Estado { <<enum>> }
+        class Suceso { <<record>> }
     }
     class IModel { <<interface>> }
     class IView { <<interface>> }
@@ -147,12 +173,26 @@ classDiagram
         class ControlPanel
         class DetailPanel
         class PaintTask
+        class PanelBitacora
     }
 
     Presenter ..|> IPresenter
     Main ..> IModel
     Main ..> IView
-    Consumer --> Resource
+    Trabajador --> Resource
+    Producer --|> Trabajador
+    Consumer --|> Trabajador
+    Model --> EstadoSimulacion
+    Reposo ..|> EstadoSimulacion
+    EnMarcha ..|> EstadoSimulacion
+    EnPausa ..|> EstadoSimulacion
+    Model *-- Bitacora
+    Model ..|> Reloj
+    Bitacora --> Reloj
+    Bitacora *-- Suceso
+    Trabajador --> Bitacora
+    Resource --> Bitacora
+    DetailPanel *-- PanelBitacora
     View *-- DetailPanel
     Main ..> Presenter
     Model ..> Watcher
@@ -166,7 +206,6 @@ classDiagram
     View ..> PaintTask
     ActionListener <.. ControlPanel
     IView <|.. View
-    Producer --> Resource
     Resource --> EstrategiaSincronizacion
     EsperaWait ..|> EstrategiaSincronizacion
     EsperaSleep ..|> EstrategiaSincronizacion
@@ -188,11 +227,11 @@ Fíjate en que **ninguna flecha va de `view` a `model` ni al revés**: lo que co
 | **main** | Crea el modelo, la vista y el presenter, los conecta y llama a `view.start()`. Después termina. |
 | **EDT** (hilo de Swing) | Pinta la ventana, atiende los botones y checkbox (`View.actionPerformed`) y ejecuta las `PaintTask`. |
 | **Refresco de la vista** (uno) | Es el `run()` de `View`. Cada 100 ms pide los datos al presenter y encarga el pintado al EDT con `invokeLater`. |
-| **Producer** (uno por productor) | Fabrica (duerme un tiempo aleatorio) y deja una unidad en uno de sus recursos, hasta llegar a su objetivo. |
+| **Producer** (uno por productor) | Fabrica (duerme un tiempo aleatorio) y deja una unidad en uno de sus recursos, hasta llegar a su objetivo. El bucle es el de `Trabajador`. |
 | **Consumer** (uno por consumidor) | Igual, pero retira unidades. |
 | **Watcher** (uno por simulación) | Hace `join()` de todos los productores y consumidores. Cuando terminan, pone el estado en FINALIZADO (si no lo han detenido). |
 
-`Producer`, `Consumer`, `Watcher` y `View` **implementan `Runnable`**: son la *tarea*. El `Thread` que la ejecuta se crea aparte con `new Thread(tarea)`. Todos se marcan como **daemon**.
+`Trabajador` (y con ella `Producer` y `Consumer`), `Watcher` y `View` **implementan `Runnable`**: son la *tarea*. El `Thread` que la ejecuta se crea aparte con `new Thread(tarea)`. Todos se marcan como **daemon**.
 
 ---
 
@@ -249,14 +288,50 @@ Sin sincronización solo se puede esperar con `sleep`, porque `wait()` necesita 
 
 Cada modo es una clase que implementa `EstrategiaSincronizacion` (**patrón Strategy**). `Resource` no sabe cuál le ha tocado: guarda la que recibe en el constructor y le delega `producir()` y `consumir()`. La elige `Model` una sola vez por simulación según el `Config`, y la **misma instancia** se comparte entre todos los recursos, porque las estrategias no guardan estado: todo lo que necesitan está en el `Resource` que reciben.
 
-### Estados
+### Estados: patrón State
 
 **De la simulación** (`Estado`): PARADO → EN_MARCHA ⇄ EN_PAUSA → DETENIDO o FINALIZADO.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PARADO
+    PARADO --> EN_MARCHA: iniciar
+    EN_MARCHA --> EN_PAUSA: pausar
+    EN_PAUSA --> EN_MARCHA: iniciar (reanuda)
+    EN_MARCHA --> DETENIDO: detener
+    EN_PAUSA --> DETENIDO: detener
+    EN_MARCHA --> FINALIZADO: Watcher, todos acaban
+    DETENIDO --> EN_MARCHA: iniciar
+    FINALIZADO --> EN_MARCHA: iniciar
+```
 
 - **DETENIDO**: el usuario ha pulsado Detener.
 - **FINALIZADO**: todos los hilos han llegado a su objetivo. Lo pone el `Watcher`.
 
+Cada estado es un objeto que implementa `EstadoSimulacion` (**patrón State**). `Model` guarda el actual y le pasa cada orden; el estado decide qué hacer:
+
+| Estado (clase) | Iniciar | Pausar | Detener |
+| :--- | :--- | :--- | :--- |
+| `Reposo` (PARADO, DETENIDO o FINALIZADO) | `model.arrancar(config)` | nada | nada |
+| `EnMarcha` | nada | `model.congelar()` | `model.parar()` |
+| `EnPausa` | `model.continuar()` (reanuda) | nada | `model.parar()` |
+
+PARADO, DETENIDO y FINALIZADO se comportan igual (solo se puede iniciar), así que son la misma clase `Reposo`, que guarda cuál de los tres valores del enum es para que la vista lo muestre.
+
 **De cada hilo** (`EstadoHilo`): TRABAJANDO (en el `sleep` que simula fabricar), ESPERANDO (dentro de `producir()`/`consumir()`), PAUSA y ACABADO.
+
+### Bitácora y cronómetro
+
+La simulación lleva un **cronómetro** que no cuenta el tiempo en pausa y una **bitácora** con lo que va pasando, cada suceso con su instante:
+
+| Tipo (`TipoSuceso`) | Sucesos |
+| :--- | :--- |
+| `INFO` | Simulación iniciada, Pausa, Reanudada |
+| `OK` | `Productor-1 ha acabado`, Simulación finalizada |
+| `AVISO` | Simulación detenida |
+| `ERROR` | `Descuadre en R1` (solo la primera vez en cada recurso) |
+
+La vista la muestra debajo de los hilos, cada línea con su minuto y segundo y el color de su tipo.
 
 ---
 
@@ -265,11 +340,13 @@ Cada modo es una clase que implementa `EstrategiaSincronizacion` (**patrón Stra
 El programa se construye **de abajo hacia arriba**: primero el recurso, luego los hilos y el modelo, y al final la vista y el presenter.
 
 ```
-config:     Config → Estado, EstadoHilo, WaitMode → ResourceInfo, HiloInfo
-Modelo:     Resource → EstrategiaSincronizacion → EsperaWait, EsperaSleep, SinSync
-            → Producer → Consumer → Watcher → IModel → Model
+config:     Config → Estado, EstadoHilo, WaitMode, TipoSuceso → ResourceInfo, HiloInfo, Suceso
+Modelo:     Reloj → Bitacora → Resource → EstrategiaSincronizacion → EsperaWait, EsperaSleep, SinSync
+            → Trabajador → Producer → Consumer → Watcher → EstadoSimulacion → Reposo, EnMarcha, EnPausa
+            → IModel → Model
 Presenter:  IPresenter → Presenter
-Vista:      IView → ControlPanel → DetailPanel → PaintTask → View
+Vista:      Tema → IView → ControlPanel → TarjetaRecurso, TarjetaHilo, Leyenda, PanelBitacora
+            → DetailPanel → PaintTask → View
 Arranque:   Main
 ```
 
@@ -313,14 +390,16 @@ Es el **recurso compartido** (paquete `model.recurso`): guarda el stock y los co
 
 ```java
 public Resource(int minimo, int maximo, String nombre, boolean controlStock,
-                EstrategiaSincronizacion estrategia) { ... }
+                EstrategiaSincronizacion estrategia, Bitacora bitacora) { ... }
 
 public void producir() throws InterruptedException {
     estrategia.producir(this);
+    comprobarDescuadre();
 }
 
 public void consumir() throws InterruptedException {
     estrategia.consumir(this);
+    comprobarDescuadre();
 }
 ```
 
@@ -329,6 +408,7 @@ public void consumir() throws InterruptedException {
 - `stock`: unidades actuales. Empieza en el mínimo. Es `volatile` para que, en modo sin sincronización, los demás hilos vean el último valor.
 - `producidos` y `consumidos`: totales acumulados, para el stock esperado.
 - `controlStock`: si hay que respetar los límites, copiado del `Config`.
+- `bitacora`: donde apunta el primer descuadre. `producir()` y `consumir()` llaman a `comprobarDescuadre()` al terminar, y `descuadreAvisado` hace que se apunte una sola vez por recurso.
 - `estrategia`: la forma de producir y consumir. Sustituye a los antiguos `modoEspera` y `sincronizado`, y al `if` que elegía entre `producirWait()`, `producirSleep()` y `producirSinSync()`.
 
 **`producir()` y `consumir()`**
@@ -424,45 +504,63 @@ public void producir(Resource r) throws InterruptedException {
 - Cada modo se lee entero en su propia clase.
 - Añadir otro modo (por ejemplo, con `ReentrantLock`) es una clase nueva y una línea en `Model.crearEstrategia()`, sin tocar `Resource`.
 
-### `Producer`
+### `Trabajador`, `Producer` y `Consumer`
 
-Una **tarea** (`Runnable`) que produce hasta alcanzar su objetivo.
+Productores y consumidores hacen lo mismo salvo una línea: uno llama a `producir()` y el otro a `consumir()`. Antes el bucle entero estaba copiado en las dos clases; ahora está una sola vez en la clase abstracta **`Trabajador`** (**patrón Template Method**):
 
 ```java
-@Override
-public void run() {
-    try {
-        while (contador < objetivo) {
-            while (pausado) {
-                this.estadoHilo = EstadoHilo.PAUSA;
-                Thread.sleep(50);
-            }
-            this.estadoHilo = EstadoHilo.TRABAJANDO;
-            Thread.sleep(random.nextInt(tiempoMin, tiempoMax + 1));
-            this.estadoHilo = EstadoHilo.ESPERANDO;
+public abstract class Trabajador implements Runnable {
 
-            Resource elegido = resources.get(random.nextInt(resources.size()));
-            elegido.producir();
-            this.contador++;
+    /** El método plantilla: es final para que ninguna hija cambie el orden de los pasos. */
+    @Override
+    public final void run() {
+        try {
+            while (contador < objetivo) {
+                while (pausado) {
+                    this.estadoHilo = EstadoHilo.PAUSA;
+                    Thread.sleep(50);
+                }
+                this.estadoHilo = EstadoHilo.TRABAJANDO;
+                Thread.sleep(random.nextInt(tiempoMin, tiempoMax + 1));
+                this.estadoHilo = EstadoHilo.ESPERANDO;
+
+                Resource elegido = resources.get(random.nextInt(resources.size()));
+                actuar(elegido);                    // el paso que cambia
+                this.contador++;
+            }
+            this.estadoHilo = EstadoHilo.ACABADO;
+            bitacora.registrar(TipoSuceso.OK, String.format("%s ha acabado", getNombre()));
+        } catch (InterruptedException e) {
+            this.estadoHilo = EstadoHilo.ACABADO;
         }
-        this.estadoHilo = EstadoHilo.ACABADO;
-    } catch (InterruptedException e) {
-        this.estadoHilo = EstadoHilo.ACABADO;
+    }
+
+    /** El paso que cambia: qué se hace con el recurso elegido. Puede quedarse esperando. */
+    protected abstract void actuar(Resource r) throws InterruptedException;
+}
+```
+
+```java
+public class Producer extends Trabajador {
+    @Override
+    protected void actuar(Resource r) throws InterruptedException {
+        r.producir();
     }
 }
 ```
 
+`Consumer` es igual, con `r.consumir()`. Los dos solo tienen el constructor (que pasa todo a `super`) y `actuar()`.
+
+- **`run()` es `final`**: el orden de los pasos lo fija la base y ninguna hija lo puede cambiar. Solo pueden rellenar el hueco de `actuar()`.
+- **`actuar()` es `protected abstract`**: la base sabe *cuándo* se actúa y la hija sabe *qué* se hace.
 - **Dos bucles**: el de trabajo dura toda la vida del hilo; el de pausa solo da vueltas mientras `pausado` sea `true`. El "cartel" de pausa se mira al principio de cada vuelta.
 - **Objetivo**: un número sorteado por el modelo dentro del rango, o `Integer.MAX_VALUE` si es ilimitado.
 - **Tiempo aleatorio en cada vuelta**: `nextInt(min, max + 1)` incluye los dos extremos.
-- **El recurso se elige en cada producción**, de su propia lista.
-- **El `catch`**: Detener hace `interrupt()`. Si el hilo está en `sleep` o `wait`, salta la excepción y el hilo termina. No es un error.
+- **El recurso se elige en cada vuelta**, de su propia lista.
+- **El `catch`**: Detener hace `interrupt()`. Si el hilo está en `sleep` o `wait`, salta la excepción y el hilo termina. No es un error, y por eso no se apunta en la bitácora: solo se apunta quien acaba su objetivo.
 - **`volatile`** en `contador`, `pausado` y `estadoHilo`: los escribe un hilo y los leen otros.
 - `getObjetivo()` devuelve −1 si es ilimitado, para que la vista no muestre 2147483647.
-
-### `Consumer`
-
-Igual que `Producer`, pero llama a `consumir()`.
+- Las listas de `Model` siguen siendo `List<Producer>` y `List<Consumer>`, porque la vista necesita saber el rol de cada hilo para colorearlo.
 
 ### `Watcher`
 
@@ -491,8 +589,7 @@ El contrato del modelo. No importa nada de `model`: solo usa tipos de `config`.
 
 ```java
 public interface IModel {
-    void iniciar(Config config);
-    void reanudar();
+    void iniciar(Config config);   // en pausa, reanuda
     void detener();
     void pausar();
     int getContadorProd();
@@ -501,22 +598,54 @@ public interface IModel {
     Estado getEstado();
     List<ResourceInfo> getResources();
     List<HiloInfo> getHilos();
+    int getTiempoMs();
+    List<Suceso> getSucesos();
 }
 ```
 
+- No hay `reanudar()`: con el patrón State, iniciar en pausa ya reanuda.
+
 ### `Model`
 
-Crea los recursos y los hilos a partir del `Config`.
+Crea los recursos y los hilos a partir del `Config`, lleva el cronómetro y la bitácora, y guarda el estado actual.
 
 **Atributos**
 
 - Tres listas de hilos: `hilos` (los `Thread`, para `interrupt()` y `join()`), `producers` y `consumers` (los `Runnable`, para leer contadores y estados). Un `Thread` no devuelve la tarea que ejecuta, por eso se guardan las dos cosas.
 - `resources`: los recursos de la simulación actual.
-- `estado`: `volatile`, porque lo cambian el EDT y el vigilante y lo lee el refresco.
+- `estado`: un **`EstadoSimulacion`**, `volatile` porque lo cambian el EDT y el vigilante y lo lee el refresco. Empieza en `new Reposo(Estado.PARADO)`.
+- `acumuladoMs` e `inicioTramo`: el cronómetro.
+- `bitacora`: la `Bitacora` de la simulación.
 
-**`iniciar(config)`**
+**Las órdenes de `IModel` no miran el estado**: se lo pasan.
 
-1. Pone EN_MARCHA y vacía las listas: cada simulación empieza limpia.
+```java
+@Override
+public void iniciar(Config config) {
+    estado.iniciar(this, config);
+}
+
+@Override
+public void pausar() {
+    estado.pausar(this);
+}
+
+@Override
+public void detener() {
+    estado.detener(this);
+}
+
+@Override
+public Estado getEstado() {
+    return estado.getTipo();      // la vista sigue recibiendo el enum
+}
+```
+
+Los estados, a su vez, llaman a los métodos de `Model` que hacen el trabajo. Son públicos porque los estados están en otro paquete (`model.estados`), pero **no están en `IModel`**, así que el presenter no los ve. Cada uno deja puesto el estado siguiente:
+
+**`arrancar(config)`** (lo llama `Reposo`)
+
+1. Vacía la bitácora, pone el cronómetro a cero, apunta "Simulación iniciada" y pasa a `new EnMarcha()`.
 2. Elige la estrategia con `crearEstrategia(config)` y crea `numRecursos` recursos, llamados R1, R2…, todos con esa misma estrategia:
 
 ```java
@@ -534,10 +663,12 @@ private EstrategiaSincronizacion crearEstrategia(Config config) {
 4. Lo mismo con los consumidores.
 5. Arranca el **vigilante**.
 
-**`detener()`**
+**`parar()`** (lo llaman `EnMarcha` y `EnPausa`)
 
 ```java
-estado = Estado.DETENIDO;
+cerrarTramo();
+estado = new Reposo(Estado.DETENIDO);
+bitacora.registrar(TipoSuceso.AVISO, "Simulación detenida");
 for (Thread hilo : hilos) hilo.interrupt();
 for (Thread hilo : hilos) {
     try { hilo.join(); }
@@ -545,11 +676,92 @@ for (Thread hilo : hilos) {
 }
 ```
 
+- Pone DETENIDO **antes** de interrumpir, para que el vigilante no ponga FINALIZADO.
 - Si `join()` se interrumpe, no se "traga" la interrupción: se vuelve a marcar el hilo actual.
 
-**`pausar()` y `reanudar()`**: cambian el estado y ponen o quitan el "cartel" a cada hilo.
+**`congelar()`** (lo llama `EnMarcha`) y **`continuar()`** (lo llama `EnPausa`): paran o reanudan el cronómetro, pasan a `EnPausa` o `EnMarcha`, lo apuntan en la bitácora y ponen o quitan el "cartel" a cada hilo.
 
-**`getResources()` y `getHilos()`**: recorren los objetos reales y devuelven una lista nueva de "fotos".
+**`setEstado(estado)`**: solo lo usa el vigilante para dejar la simulación en `new Reposo(FINALIZADO)`. Por eso no está en `IModel`.
+
+**El cronómetro**: el tiempo se guarda por tramos. `acumuladoMs` suma los tramos ya cerrados y `inicioTramo` marca cuándo empezó el actual. Al pausar, detener o finalizar se cierra el tramo; al iniciar o reanudar se abre otro.
+
+```java
+@Override
+public int getTiempoMs() {
+    if (estado.getTipo() == Estado.EN_MARCHA) {
+        return (int) (acumuladoMs + (System.currentTimeMillis() - inicioTramo));
+    }
+    return (int) acumuladoMs;     // en pausa o parado, el reloj no avanza
+}
+```
+
+**`getResources()`, `getHilos()` y `getSucesos()`**: recorren los objetos reales y devuelven una lista nueva de "fotos".
+
+### `EstadoSimulacion` y sus tres clases
+
+```java
+public interface EstadoSimulacion {
+    void iniciar(Model model, Config config);
+    void pausar(Model model);
+    void detener(Model model);
+
+    /** Qué valor del enum le corresponde, para que la vista lo pueda mostrar. */
+    Estado getTipo();
+}
+```
+
+```java
+public class EnPausa implements EstadoSimulacion {
+    @Override
+    public void iniciar(Model model, Config config) {
+        model.continuar();            // iniciar en pausa = reanudar
+    }
+
+    @Override
+    public void pausar(Model model) { }   // ya está en pausa: no hace nada
+
+    @Override
+    public void detener(Model model) {
+        model.parar();
+    }
+
+    @Override
+    public Estado getTipo() {
+        return Estado.EN_PAUSA;
+    }
+}
+```
+
+- Las órdenes reciben el `Model` porque es quien tiene los hilos y sabe ejecutarlas. El estado solo decide **si** se hace y **qué** se hace.
+- Las órdenes que no tienen sentido en un estado son métodos **vacíos**: pulsar Pausa sin nada en marcha no hace nada, sin `if` en ningún sitio.
+- Cada transición crea un objeto nuevo (`new EnMarcha()`, `new Reposo(...)`): los estados no guardan nada que cambie, así que no hay problema en tirarlos.
+- **Qué se gana**: antes el `Presenter` preguntaba `if (estado == EN_PAUSA) reanudar(); else if (estado != EN_MARCHA) iniciar();` y `alPausar()` comprobaba que estuviera en marcha. Las reglas estaban fuera del modelo y repartidas. Ahora cada estado tiene las suyas juntas, y añadir un estado nuevo es una clase más.
+
+### `Bitacora`, `Reloj` y `Suceso`
+
+```java
+public record Suceso(int tiempoMs, TipoSuceso tipoSuceso, String texto) { }
+```
+
+```java
+public class Bitacora {
+    private final List<Suceso> sucesos = new ArrayList<>();
+    private final Reloj reloj;
+
+    public synchronized void registrar(TipoSuceso tipo, String texto) {
+        sucesos.add(new Suceso(reloj.getTiempoMs(), tipo, texto));
+    }
+    public synchronized List<Suceso> getSucesos() {
+        return new ArrayList<>(sucesos);   // una copia: la vista no toca la lista real
+    }
+    public synchronized void limpiar() { sucesos.clear(); }
+}
+```
+
+- **Escriben muchos hilos a la vez**: los trabajadores al acabar, los recursos al descuadrar y el EDT con las órdenes. Por eso los tres métodos son `synchronized` y la lista es un `ArrayList` normal protegido por el cerrojo de la bitácora.
+- **`getSucesos()` devuelve una copia**: el hilo de refresco la recorre mientras otros hilos siguen añadiendo.
+- **`Reloj`** es una interfaz con un solo método, `getTiempoMs()`, que implementa `Model`. La bitácora solo necesita la hora para sellar cada suceso: así no depende de todo el `Model`.
+- `Suceso` y `TipoSuceso` están en `config` porque viajan hasta la vista, como `ResourceInfo` e `HiloInfo`.
 
 ### `IPresenter`
 
@@ -564,6 +776,8 @@ public interface IPresenter {
     int getTotalConsumido();
     List<ResourceInfo> getResources();
     List<HiloInfo> getHilos();
+    int getTiempoMs();
+    List<Suceso> getSucesos();
 }
 ```
 
@@ -580,20 +794,20 @@ public void alIniciar(Config config) {
     String error = validar(config);
     if (error != null) {
         view.mostrarError(error);
-        return;
+        return;        // si hay error, no se sigue
     }
-    if (model.getEstado() == Estado.EN_PAUSA) {
-        model.reanudar();
-    } else if (model.getEstado() != Estado.EN_MARCHA) {
-        model.iniciar(config);
-        view.setAjustesEditables(false);
-    }
+    model.iniciar(config);
+    view.setAjustesEditables(false);
+}
+
+@Override
+public void alPausar() {
+    model.pausar();
 }
 ```
 
 - **Validar primero**: si hay error, se avisa y no se toca nada.
-- **Iniciar o reanudar** lo decide el presenter, no la vista.
-- **`alPausar()`** solo pausa si está en marcha.
+- **No pregunta el estado**: si iniciar, reanudar o no hacer nada lo decide el estado del modelo (patrón State). Lo mismo con pausar.
 - **`alDetener()`** detiene el modelo y desbloquea los ajustes.
 
 **`validar(c)`** comprueba los rangos que se usan:
@@ -647,12 +861,19 @@ El panel de la izquierda, montado entero con **`GridBagLayout`**.
 | Ilimitado (consumir) marcado | el rango de consumir |
 | Control de stock desmarcado | los límites de stock y el tipo de control |
 
-### `DetailPanel`
+### `DetailPanel` y sus piezas
 
-El panel de la derecha: cuatro `JLabel` (estado y totales) y un `JTextArea` no editable dentro de un `JScrollPane` con los recursos y los hilos.
+El panel de la derecha, con `GridBagLayout`:
 
-- El `JTextArea` se lleva el espacio sobrante (`weighty = 1`, `fill = BOTH`) y las etiquetas quedan arriba.
-- `actualizar(...)` construye el texto con un `StringBuilder`. Para cada hilo se escribe la línea por trozos: nombre y unidades, `/objetivo` solo si no es −1, y la actividad.
+- Arriba, `JLabel` con el estado, el **cronómetro** (`mm:ss`), el stock total y los totales producido y consumido.
+- Una **`TarjetaRecurso`** por recurso: nombre, stock esperado y una `JProgressBar` entre el mínimo y el máximo con el texto `stock/máximo`. Se pinta en verde, o en rojo si hay descuadre o está fuera de límites.
+- Una **`TarjetaHilo`** por hilo: un "LED" (●) con el color de su actividad y el texto `nombre: unidades/objetivo` (sin `/objetivo` si es ilimitado) con el color de su rol, productor o consumidor.
+- La **`Leyenda`** de los colores del LED.
+- El **`PanelBitacora`** dentro de un `JScrollPane`: una línea por suceso, `mm:ss  texto`, con el color de su tipo.
+
+Las tarjetas se crean la primera vez que hacen falta y después solo se actualizan. `PanelBitacora` solo añade las líneas nuevas; si recibe menos sucesos de los que ya tiene, es que la simulación se ha reiniciado y empieza de cero.
+
+Los colores están todos en **`Tema`** (paquete `view.estilo`), una clase `final` con constructor privado que solo tiene constantes y que además instala el look and feel **Nimbus** con esos colores.
 
 ### `PaintTask`
 
@@ -661,7 +882,7 @@ La **tarea de pintado**. La crea el hilo de refresco y la ejecuta el EDT.
 ```java
 @Override
 public void run() {
-    this.detailPanel.actualizar(estado, stockTotal, producido, consumido, resources, hilos);
+    this.detailPanel.actualizar(estado, stockTotal, producido, consumido, tiempoMs, resources, hilos, sucesos);
     if (estado == Estado.FINALIZADO) {
         controlPanel.setAjustesEditables(true);
     }
@@ -687,8 +908,9 @@ public void run() {
             Estado estado = presenter.getEstado();
             SwingUtilities.invokeLater(new PaintTask(detailPanel, controlPanel, estado,
                     presenter.getStockTotal(), presenter.getTotalProducido(),
-                    presenter.getTotalConsumido(), presenter.getResources(),
-                    presenter.getHilos()));
+                    presenter.getTotalConsumido(), presenter.getTiempoMs(),
+                    presenter.getResources(), presenter.getHilos(),
+                    presenter.getSucesos()));
         }
     } catch (InterruptedException e) {
         System.out.println("El View se ha interrumpido");
@@ -747,9 +969,11 @@ void main() {
 | 4 | Control de stock No, más consumidores que productores | El stock se vuelve negativo: FUERA DE LÍMITES |
 | 5 | Sincronización No, tiempos a 0, 5 productores y 5 consumidores | DESCUADRE entre el stock real y el esperado |
 | 6 | Unidades limitadas que cuadren (p. ej. 10–10 en los dos) | Todos terminan y el estado pasa a FINALIZADO |
-| 7 | Pausar y luego Iniciar | Los contadores se congelan y después continúan |
+| 7 | Pausar y luego Iniciar | Los contadores y el cronómetro se congelan y después continúan; la bitácora apunta Pausa y Reanudada |
 | 8 | Detener | Todos los hilos terminan y el estado pasa a DETENIDO |
 | 9 | 3 productores fijos, 3 recursos, sin consumidores ni control | Cada recurso recibe solo lo de su productor |
 | 10 | Un máximo menor que el mínimo | Mensaje de error y no se inicia nada |
+| 11 | Pausar o Detener sin haber iniciado; Pausar dos veces | No pasa nada: el estado actual ignora la orden |
+| 12 | Prueba 5 con la bitácora a la vista | Aparece `Descuadre en R1` en rojo, una sola vez |
 
 **Ojo con la prueba 6:** con rangos aleatorios es casi imposible que cuadre. Si en un recurso fijo se producen 17 y su consumidor quiere 18, se queda ESPERANDO para siempre y la simulación nunca llega a FINALIZADO.
