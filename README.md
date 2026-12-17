@@ -43,3 +43,7 @@ Necesita **JDK 25** o superior: `Main.java` usa un *main* de instancia (JEP 512)
 La documentación completa (conceptos, UML, hilos, recorrido por clases y pruebas) está en [`docs/U1 - E02 - Productor-Consumidor.md`](docs/U1%20-%20E02%20-%20Productor-Consumidor.md).
 
 Se puede probar en el navegador en [alexddios.github.io/proyectos/productor-consumidor](https://alexddios.github.io/proyectos/productor-consumidor).
+
+## Licencia
+
+Código bajo licencia [MIT](LICENSE) © 2026 Álex De Dios.
